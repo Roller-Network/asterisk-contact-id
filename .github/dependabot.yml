@@ -1,3 +1,4 @@
+---
 # To get started with Dependabot version updates, you'll need to specify which
 # package ecosystems to update and where the package manifests are located.
 # Please see the documentation for all configuration options:
@@ -9,3 +10,7 @@ updates:
     directory: "/" # Location of package manifests
     schedule:
       interval: "weekly"
+    # wait a week after a release before proposing it, so a compromised or
+    # withdrawn release is caught before it reaches a pull request
+    cooldown:
+      default-days: 7
