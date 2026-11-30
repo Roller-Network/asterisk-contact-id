@@ -26,6 +26,12 @@ my $dbiPassword = "";
 my $emailFrom = 'alarmreceiver@example.com';
 my $timezone = 'America/Los_Angeles';
 
+# suppress notifications for identical events (same account and full
+# Contact ID string) received within this many seconds of each other,
+# e.g. a panel reporting the same event over both dialer lines.
+# duplicates are still stored in the database. set to 0 to disable.
+my $dedupSeconds = 60;
+
 # account names
 my %accts = (
         1111 => "Account 1111",
@@ -459,11 +465,19 @@ sub processEvents {
                     next;
                 }
 
+                # check for duplicate before storing this event
+                my $duplicate = isDuplicate(\%metadata, $1, $_);
+
                 # insert event into database
                 storeEvent(\%metadata, $1, $4, $_);
 
                 # process notifications for event
-                notifyEvent(\%metadata, $1, $3, $4, $5, $6);
+                if ($duplicate) {
+                    print "Duplicate event $_ within $dedupSeconds seconds: skipping notification\n";
+                }
+                else {
+                    notifyEvent(\%metadata, $1, $3, $4, $5, $6);
+                }
 
                 print "Account: $accts{$1}\n";
                 print "Qual: $3 ".$eventQual{$3}."\n";
@@ -590,14 +604,9 @@ sub notifyEvent {
 
 }
 
-# stores an event in the database
-sub storeEvent {
+# converts the event file metadata timestamp to mysql format
+sub eventTimestamp {
     my $metadata = shift;
-    my $account = shift;
-    my $cidevent = shift;
-    my $event = shift;
-
-    print $$metadata{'timestamp'}."\n";
 
     # parse timestamp from file metadata
     # Tue May 02, 2017 @ 21:00:01 PDT
@@ -608,7 +617,43 @@ sub storeEvent {
     my $dt = $strp->parse_datetime($$metadata{'timestamp'});
 
     # format timestamp for mysql
-    my $timestamp = DateTime::Format::MySQL->format_datetime($dt);
+    return DateTime::Format::MySQL->format_datetime($dt);
+}
+
+# returns 1 if an identical event from the same account was already
+# stored within $dedupSeconds of this event's timestamp
+sub isDuplicate {
+    my $metadata = shift;
+    my $account = shift;
+    my $event = shift;
+
+    return 0 unless $dedupSeconds > 0;
+
+    my $timestamp = eventTimestamp($metadata);
+
+    my ($count) = $dbh->selectrow_array(q{
+            SELECT COUNT(*) FROM alarmreceiver
+            WHERE account = ? AND event = ?
+            AND timestamp BETWEEN ? - INTERVAL ? SECOND AND ? + INTERVAL ? SECOND
+            },
+            undef,
+            $account, $event, $timestamp, $dedupSeconds, $timestamp, $dedupSeconds
+        );
+    die($DBI::errstr) if $dbh->err;
+
+    return $count ? 1 : 0;
+}
+
+# stores an event in the database
+sub storeEvent {
+    my $metadata = shift;
+    my $account = shift;
+    my $cidevent = shift;
+    my $event = shift;
+
+    print $$metadata{'timestamp'}."\n";
+
+    my $timestamp = eventTimestamp($metadata);
 
     # insert data
     $dbh->do(q{
