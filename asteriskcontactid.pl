@@ -19,42 +19,25 @@ use DateTime::Format::Strptime;
 use DateTime::Format::MySQL;
 use MIME::Lite;
 
-my $spoolDir = '/var/spool/asterisk/alarmreceiver';
-my $dbi = "DBI:mysql:host=localhost;database=asterisk";
-my $dbiUser = "asterisk";
-my $dbiPassword = "";
+# load settings from config file
+# path may be given as the first argument, e.g. in alarmreceiver.conf:
+#   eventcmd = /usr/local/bin/asteriskcontactid.pl /etc/asterisk/asteriskcontactid.conf
+my $configFile = $ARGV[0] // '/etc/asterisk/asteriskcontactid.conf';
+my $config = do $configFile;
+die "Could not parse $configFile: $@" if $@;
+die "Could not read $configFile: $!" unless defined $config;
+die "$configFile must return a hash reference" unless ref($config) eq 'HASH';
 
-my $emailFrom = 'alarmreceiver@example.com';
-my $timezone = 'America/Los_Angeles';
-
-# suppress notifications for identical events (same account and full
-# Contact ID string) received within this many seconds of each other,
-# e.g. a panel reporting the same event over both dialer lines.
-# duplicates are still stored in the database. set to 0 to disable.
-my $dedupSeconds = 60;
-
-# account names
-my %accts = (
-        1111 => "Account 1111",
-        2222 => "Another Account 2222",
-        3333 => "Third Account 3333",
-);
-
-# who to notify per account
-# 10-digit cell number for SMS or email address only
-my %notify = (
-        1111 => [
-                    'user@example.com', '5555551234',
-                ],
-        2222 => [
-                    'user@example.com', '5555551234',
-                    'user2@example.com', '5555551234',
-                ],
-        3333 => [
-                    'user@example.com', '5555551234',
-                    'user3@example.com', '5555551234',
-                ],
-);
+my $spoolDir     = $config->{spoolDir}     // '/var/spool/asterisk/alarmreceiver';
+my $dbi          = $config->{dbi}          // 'DBI:mysql:host=localhost;database=asterisk';
+my $dbiUser      = $config->{dbiUser}      // 'asterisk';
+my $dbiPassword  = $config->{dbiPassword}  // '';
+my $emailFrom    = $config->{emailFrom}    or die "emailFrom not set in $configFile";
+my $timezone     = $config->{timezone}     // 'America/Los_Angeles';
+my $smsClient    = $config->{smsClient}    // '/usr/local/bin/smsclient.pl';
+my $dedupSeconds = $config->{dedupSeconds} // 60;
+my %accts        = %{ $config->{accounts} // {} };
+my %notify       = %{ $config->{notify}   // {} };
 
 # Contact ID Event Codes
 my %events = (
@@ -583,8 +566,8 @@ sub notifyEvent {
         foreach (@{$notify{$account}}) {
             if (/^[0-9]{10}$/) {
                 print "Notify SMS: $_\n";
-                open(my $sms, '|-', "/usr/local/bin/smsclient.pl -p $_")
-                    or die "Could not open smsclient.pl' $!";
+                open(my $sms, '|-', $smsClient, '-p', $_)
+                    or die "Could not open $smsClient: $!";
                 print $sms $notifyString;
                 close $sms;
             }

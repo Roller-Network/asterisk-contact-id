@@ -12,8 +12,14 @@ https://github.com/WillCodeForCats/rcell-smsclient
 ## Installation
 * Copy asteriskcontactid.pl into /usr/local/bin
 * chmod 755 /usr/local/bin/asteriskcontactid.pl
+* Copy asteriskcontactid.conf.sample to /etc/asterisk/asteriskcontactid.conf and edit it
+* Make the config file readable only by the Asterisk user, since it contains the database password
 
 ## Configuration
+Settings (database, accounts, notification recipients, duplicate event window, etc.) are read from /etc/asterisk/asteriskcontactid.conf. A different path can be given as the first argument:
+
+* eventcmd = /usr/local/bin/asteriskcontactid.pl /path/to/asteriskcontactid.conf
+
 Configure the following settings for Asterisk.
 
 asterisk.conf:
