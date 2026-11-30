@@ -1,0 +1,50 @@
+# asteriskcontactid.pl configuration
+#
+# Copy to /etc/asterisk/asteriskcontactid.conf (or pass another path as the
+# first argument to asteriskcontactid.pl). This file is Perl and must end by
+# returning a hash reference. Keep it readable only by the Asterisk user,
+# since it holds the database password.
+
+{
+    # Asterisk AlarmReceiver() spool directory (eventspooldir)
+    spoolDir => '/var/spool/asterisk/alarmreceiver',
+
+    # database connection
+    dbi         => 'DBI:mysql:host=localhost;database=asterisk',
+    dbiUser     => 'asterisk',
+    dbiPassword => '',
+
+    # notification settings
+    emailFrom => 'alarmreceiver@example.com',
+    timezone  => 'America/Los_Angeles',
+    smsClient => '/usr/local/bin/smsclient.pl',
+
+    # suppress notifications for identical events (same account and full
+    # Contact ID string) received within this many seconds of each other,
+    # e.g. a panel reporting the same event over both dialer lines.
+    # duplicates are still stored in the database. set to 0 to disable.
+    dedupSeconds => 60,
+
+    # account names; events from accounts not listed here are skipped
+    accounts => {
+        1111 => 'Account 1111',
+        2222 => 'Another Account 2222',
+        3333 => 'Third Account 3333',
+    },
+
+    # who to notify per account
+    # 10-digit cell number for SMS or email address only
+    notify => {
+        1111 => [
+            'user@example.com', '5555551234',
+        ],
+        2222 => [
+            'user@example.com', '5555551234',
+            'user2@example.com', '5555551234',
+        ],
+        3333 => [
+            'user@example.com', '5555551234',
+            'user3@example.com', '5555551234',
+        ],
+    },
+};
